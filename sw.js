@@ -1,5 +1,5 @@
-const CACHE='voetbalwissel-offline-v40-klokfix';
-const ASSETS=['./','./index.html','./app-v40.js','./open.html','./app.js','./style.css','./update.js','./themes.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
+const CACHE='voetbalwissel-offline-v41-tabs';
+const ASSETS=['./','./index.html','./app-v41.js?v=41','./style.css?v=41','./themes.js?v=41','./update.js?v=41','./style.css','./update.js','./themes.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));
 });
