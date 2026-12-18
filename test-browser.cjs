@@ -1,0 +1,41 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
+try {
+const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+await page.goto('http://127.0.0.1:8765/index.html');
+await page.waitForFunction(()=>window.CoachesLicenseTest);
+await page.evaluate(()=>localStorage.setItem('voetbalwissel-v5','PRODUCTION_UNTOUCHED'));
+assert.equal(await page.locator('#license-app').isVisible(),false);
+await page.click('#license-start');assert.equal(await page.locator('#license-app').isVisible(),true);
+assert.match(await page.locator('#license-status').innerText(),/30 dagen/);
+await page.click('#homePlus');assert.equal(await page.locator('#homeScore').innerText(),'1');
+await page.click('#license-admin-toggle');await page.click('#license-advance29');assert.match(await page.locator('#license-status').innerText(),/1 dag/);
+await page.reload();await page.waitForFunction(()=>document.querySelector('#license-status').textContent.includes('1 dag'));
+assert.equal(await page.locator('#homeScore').innerText(),'1');
+await page.click('#license-admin-toggle');await page.click('#license-advance');
+assert.equal(await page.locator('#license-app').isVisible(),false);await page.click('#license-request');
+assert.match(await page.locator('#license-admin-request').innerText(),/Aangevraagd/);
+assert.equal(await page.locator('#license-request').isDisabled(),true);
+assert.equal(await page.locator('#license-activate').isDisabled(),true);
+await page.click('#license-send');await page.click('#license-activate');
+assert.equal(await page.locator('#license-app').isVisible(),true);
+assert.match(await page.locator('#license-status').innerText(),/Onbeperkt/i);
+assert.equal(await page.locator('#homeScore').innerText(),'1');
+assert.equal(await page.locator('#license-outbox li').count(),3);
+await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+await context.setOffline(true);await page.reload();
+await page.waitForFunction(()=>document.querySelector('#license-status').textContent.includes('Geactiveerd'));
+assert.equal(await page.locator('#homeScore').innerText(),'1');
+assert.equal(await page.evaluate(()=>localStorage.getItem('voetbalwissel-v5')),'PRODUCTION_UNTOUCHED');
+await context.setOffline(false);
+await page.click('#license-admin-toggle');page.once('dialog',d=>d.accept());await page.click('#license-reset');
+await page.click('#license-legacy');assert.match(await page.locator('#license-status').innerText(),/Bestaande gebruiker/);
+await page.click('#license-advance');assert.equal(await page.locator('#license-app').isVisible(),true);
+assert.deepEqual(errors,[]);
+await page.screenshot({path:'/tmp/coaches-test-v42.png',fullPage:false});
+console.log('PASS browser: trial, score, reload, expiry, request, activation, offline, storage isolation, legacy; no JS errors');
+}finally{await browser.close();}
+})().catch(err=>{console.error(err);process.exit(1)});

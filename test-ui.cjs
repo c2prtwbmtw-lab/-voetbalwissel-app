@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const read=n=>fs.readFileSync(path.join(__dirname,n),'utf8');
+const ids=[...read('index.html').matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(ids.length,new Set(ids).size,'unique IDs');
+class El{constructor(){this.children=[];this.hidden=false;this.disabled=false;this.textContent='';this.classList={toggle:(c,v)=>{this[c]=v;}};}replaceChildren(){this.children=[];}append(...v){this.children.push(...v);}setAttribute(){}scrollIntoView(){}}
+const nodes=Object.fromEntries(ids.map(id=>[id,new El()])),stored=new Map([['voetbalwissel-v5','PRODUCTION_UNTOUCHED']]);
+nodes["license-name"].value="Testtrainer";nodes["license-email"].value="trainer@example.test";
+const ctx=vm.createContext({document:{getElementById:id=>nodes[id],createElement:()=>new El(),addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)},setInterval(){},confirm:()=>true,alert(){},state:{running:false,elapsed:0},totalMinutes:()=>40});
+vm.runInContext(read('license-model.js'),ctx);vm.runInContext(read('license-test.js'),ctx);
+const click=id=>{assert.equal(nodes[id].disabled,false);nodes[id].onclick();};
+assert.equal(nodes['license-app'].inert,true);
+click('license-start');assert.equal(nodes['license-app'].inert,false);
+assert.match(nodes['license-status'].textContent,/30 dagen/);
+click('license-advance29');assert.match(nodes['license-status'].textContent,/1 dag/);
+click('license-advance');assert.equal(nodes['license-app'].inert,true);
+click('license-request');assert.equal(nodes['license-request'].disabled,true);assert.equal(nodes['license-activate'].disabled,true);
+click('license-send');click('license-activate');assert.equal(nodes['license-app'].inert,false);assert.equal(nodes['license-outbox'].children.length,3);
+vm.runInContext(read('license-test.js'),ctx);assert.match(nodes['license-status'].textContent,/Geactiveerd/);
+click('license-reset');click('license-legacy');click('license-advance');assert.equal(nodes['license-app'].inert,false);
+assert.equal(stored.get('voetbalwissel-v5'),'PRODUCTION_UNTOUCHED');
+click('license-reset');click('license-start');ctx.state.running=true;ctx.state.elapsed=12;click('license-advance');assert.equal(nodes['license-app'].inert,false);assert.equal(nodes['license-running'].hidden,false);
+ctx.state.running=false;ctx.state.elapsed=2400;vm.runInContext(read('license-test.js'),ctx);assert.equal(nodes['license-app'].inert,true);
+console.log('PASS simulated UI: lock, days, payment sequence, reload, legacy, isolated storage and finish current match');

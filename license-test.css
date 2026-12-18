@@ -1,0 +1,21 @@
+/* An explicit test label; inherit the user's selected team colors. */
+#license-test-shell{max-width:680px;margin:auto;padding:12px 14px 0}
+#license-test-shell .test-status{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#license-test-shell .test-tag{font-size:11px;font-weight:800;letter-spacing:.1em;color:#9a420e;background:#ffe5cf;padding:6px 10px;border-radius:20px}
+#license-test-shell .test-copy{font-size:14px;line-height:1.55;margin:9px 0}
+#license-test-shell h2{font-size:23px;margin:12px 0}
+#license-test-shell .test-price{font-size:36px;font-weight:850;margin:10px 0 0}
+#license-test-shell button{min-height:44px;margin:4px 0}
+#license-test-shell .test-actions{display:flex;flex-wrap:wrap;gap:8px}
+#license-test-shell .test-actions button{flex:1 1 155px}
+#license-test-shell .test-admin{border:2px dashed #b76637}
+#license-test-shell .test-admin dl{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin:12px 0;overflow-wrap:anywhere}
+#license-test-shell .test-admin dt{font-weight:750}
+#license-test-shell .test-admin dd{margin:0}
+#license-test-shell ul{padding-left:20px}
+#license-test-shell li+li{margin-top:10px}
+#license-test-shell li p{margin:4px 0;font-size:13px;overflow-wrap:anywhere}
+.license-locked{display:none!important}
+#license-test-shell [hidden]{display:none!important}
+
+#license-test-shell label{display:block;font-weight:650;margin-top:12px}#license-test-shell input{width:100%;min-height:44px;padding:8px 10px;border:1px solid #aeb9b3;border-radius:8px;font:inherit}#license-form-error{color:#b44423}

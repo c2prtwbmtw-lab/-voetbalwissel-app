@@ -20,11 +20,11 @@ item.rows.forEach((r,i)=>{const tr=document.createElement('tr');const vals=[`${i
 $('status').textContent='✓ Opstelling gecontroleerd. Controleer hieronder de spelers voordat je opent.';$('preview').hidden=false;
 $('import').addEventListener('click',()=>{
  try{
-  const key='coaches-saved-lineups-v1';const list=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(list))throw Error('Opslag is ongeldig');
+  const key='test-v42-coaches-saved-lineups-v1';const list=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(list))throw Error('Opslag is ongeldig');
   const id='shared40-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
   const snapshot={...item,id,date:new Date().toISOString(),title:String(item.title||'Gedeelde opstelling').slice(0,80),rows:item.rows.map(r=>({keeper:r.keeper,field:[...r.field],bench:[...r.bench]})),startingKeeper:first.keeper,manualBench:[...first.bench],fieldOrder:[...first.field]};
   list.unshift(snapshot);localStorage.setItem(key,JSON.stringify(list));
-  location.href='./index.html?v=40#open-shared='+id;
+  location.href='./index.html?v=42-test#open-shared='+id;
  }catch(e){$('status').textContent='Opslaan mislukt: '+e.message;}
 });
 }catch(e){$('status').textContent='⚠ '+e.message;}

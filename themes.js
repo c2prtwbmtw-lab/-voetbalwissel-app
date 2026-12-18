@@ -1,7 +1,7 @@
 /* V26: clubkleurkiezer. Onafhankelijk van wedstrijdopslag. */
 (()=>{
  'use strict';
- const KEY='coaches-wissel-theme-v1';
+ const KEY='test-v42-coaches-wissel-theme-v1';
  const themes=[["oranje-zwart", "Oranje / zwart", "#ee6b16", "#242424"], ["geel-blauw", "Geel / blauw", "#ffd600", "#1645a3"], ["rood-blauw", "Rood / blauw", "#d7263d", "#174ea6"], ["blauw-wit", "Blauw / wit", "#1455b5", "#ffffff"], ["rood-wit", "Rood / wit", "#cf202f", "#ffffff"], ["groen-wit", "Groen / wit", "#168047", "#ffffff"], ["paars-geel", "Paars / geel", "#682c91", "#ffdf32"], ["zwart-goud", "Zwart / goud", "#202020", "#e9b949"], ["rood-zwart", "Rood / zwart", "#c9272e", "#222222"], ["turquoise-navy", "Turquoise / navy", "#06a8aa", "#142d4e"]];
  const choices=document.getElementById('themeChoices');
  if(!choices)return;

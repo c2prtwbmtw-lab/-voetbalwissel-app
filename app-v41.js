@@ -1,12 +1,12 @@
 const DEFAULT=['Johan','Joe','Jan','Safouane','Levi','Brenn','Kyan','Sem'];
-const KEY='voetbalwissel-v5';
+const KEY='test-v42-voetbalwissel-v5';
 const DURATIONS={'40':{total:40,periods:4,minutes:10,label:'O8 / O9 / O10'},'60q':{total:60,periods:4,minutes:15,label:'O11 / O12'},'60h':{total:60,periods:2,minutes:30,label:'O13'},'70':{total:70,periods:2,minutes:35,label:'O14 / O15'},'80':{total:80,periods:2,minutes:40,label:'O16 / O17'},'90':{total:90,periods:2,minutes:45,label:'O18 / O19 / Senioren'}};
 const durationInfo=()=>DURATIONS[String(state.duration)]||DURATIONS['40'];
 const totalMinutes=()=>durationInfo().total;
 const nextBreak=(elapsed)=>{const d=durationInfo(),segment=d.minutes*60;return Math.floor(elapsed/segment+1)*segment;};
 const $=id=>document.getElementById(id);
 let state={match:1,elapsed:0,running:false,format:6,interval:5,duration:40,names:[...DEFAULT],sound:true,manualBench:[],startingKeeper:null,fieldOrder:[],history:{},halftime:false,scores:{},defenders:null,keeperMode:'rotate',fixedKeeper:null};
-try{const old=JSON.parse(localStorage.getItem(KEY)||'null');if(old)state={...state,...old};else{const prev=JSON.parse(localStorage.getItem('voetbalwissel-v4')||localStorage.getItem('voetbalwissel-v3')||localStorage.getItem('voetbalwissel-v1')||'null');if(prev){state={...state,...prev,running:false,halftime:false};}}}catch(e){}
+try{const old=JSON.parse(localStorage.getItem(KEY)||'null');if(old)state={...state,...old};else{const prev=JSON.parse(localStorage.getItem('test-v42-voetbalwissel-v4')||localStorage.getItem('test-v42-voetbalwissel-v3')||localStorage.getItem('test-v42-voetbalwissel-v1')||'null');if(prev){state={...state,...prev,running:false,halftime:false};}}}catch(e){}
 const save=()=>localStorage.setItem(KEY,JSON.stringify(state));
 if(!state.scores||typeof state.scores!=='object')state.scores={};
 if(!Number.isInteger(Number(state.interval))||Number(state.interval)<5||Number(state.interval)>40||Number(state.interval)%5!==0)state.interval=5;else state.interval=Number(state.interval);
@@ -140,7 +140,7 @@ function notify(msg,{alarm=false,final=false}={}){
 }
 function defaultPositions(){const f=state.format;if(f===6)return [{x:50,y:87,r:'K'},{x:17,y:65,r:'V'},{x:50,y:65,r:'V'},{x:83,y:65,r:'V'},{x:33,y:29,r:'A'},{x:67,y:29,r:'A'}];if(f===8)return [{x:50,y:89,r:'K'},{x:18,y:70,r:'V'},{x:50,y:72,r:'V'},{x:82,y:70,r:'V'},{x:30,y:48,r:'M'},{x:70,y:48,r:'M'},{x:32,y:24,r:'A'},{x:68,y:24,r:'A'}];return [{x:50,y:91,r:'K'},{x:12,y:73,r:'V'},{x:37,y:77,r:'V'},{x:63,y:77,r:'V'},{x:88,y:73,r:'V'},{x:25,y:51,r:'M'},{x:50,y:55,r:'M'},{x:75,y:51,r:'M'},{x:18,y:25,r:'A'},{x:50,y:20,r:'A'},{x:82,y:25,r:'A'}];}
 // Formation coordinates are separate from the match history and survive updates.
-const FORMATION_KEY='coaches-formation-v27';
+const FORMATION_KEY='test-v42-coaches-formation-v27';
 let customFormations={};
 try{customFormations=JSON.parse(localStorage.getItem(FORMATION_KEY)||'{}')||{};}catch(e){}
 function positions(){
@@ -376,7 +376,7 @@ render();
 
 
 // Separate immutable match snapshots; these are never loaded into the live match.
-const ARCHIVE_KEY='voetbalwissel-match-archive-v1';
+const ARCHIVE_KEY='test-v42-voetbalwissel-match-archive-v1';
 function getArchive(){try{const data=JSON.parse(localStorage.getItem(ARCHIVE_KEY)||'[]');return Array.isArray(data)?data:[];}catch(e){return [];}}
 function archiveMatch(){
  if(state.running){notify('Pauzeer eerst de wedstrijd om op te slaan');return;}
@@ -463,7 +463,7 @@ $('historyList').addEventListener('click',e=>{
 
 
 // V29: independently stored reusable lineup snapshots; no changes to match archive.
-const SAVED_LINEUPS_KEY='coaches-saved-lineups-v1';
+const SAVED_LINEUPS_KEY='test-v42-coaches-saved-lineups-v1';
 function readSavedLineups(){
  try{const v=JSON.parse(localStorage.getItem(SAVED_LINEUPS_KEY)||'[]');return Array.isArray(v)?v:[];}
  catch(e){return [];}
