@@ -5,13 +5,66 @@ const durationInfo=()=>DURATIONS[String(state.duration)]||DURATIONS['40'];
 const totalMinutes=()=>durationInfo().total;
 const nextBreak=(elapsed)=>{const d=durationInfo(),segment=d.minutes*60;return Math.floor(elapsed/segment+1)*segment;};
 const $=id=>document.getElementById(id);
-let state={match:1,elapsed:0,running:false,format:6,interval:5,duration:40,names:[...DEFAULT],sound:true,manualBench:[],startingKeeper:null,fieldOrder:[],history:{},halftime:false,scores:{},defenders:null,keeperMode:'rotate',fixedKeeper:null,manualMatch:null,rotationLedger:[]};
+let state={match:1,elapsed:0,running:false,format:6,interval:5,duration:40,names:[...DEFAULT],sound:true,manualBench:[],startingKeeper:null,fieldOrder:[],history:{},halftime:false,scores:{},defenders:null,keeperMode:'rotate',fixedKeeper:null,manualMatch:null,rotationLedger:[],goalEvents:{}};
 try{const old=JSON.parse(localStorage.getItem(KEY)||'null');if(old)state={...state,...old};else{const prev=JSON.parse(localStorage.getItem('test-v42-voetbalwissel-v4')||localStorage.getItem('test-v42-voetbalwissel-v3')||localStorage.getItem('test-v42-voetbalwissel-v1')||'null');if(prev){state={...state,...prev,running:false,halftime:false};}}}catch(e){}
 const save=()=>localStorage.setItem(KEY,JSON.stringify(state));
 if(!Array.isArray(state.rotationLedger))state.rotationLedger=[];
 if(state.manualMatch==null&&state.match===1)state.manualMatch=1;
 let beginDraft=null;
 if(!state.scores||typeof state.scores!=='object')state.scores={};
+if(!state.goalEvents||typeof state.goalEvents!=='object'||Array.isArray(state.goalEvents))state.goalEvents={};
+// Names are snapshots; corrections never silently reassign an old goal.
+function goalList(){
+ const raw=state.goalEvents[state.match],total=Math.min(999,Math.max(0,Math.floor(Number(currentScore().home)||0)));
+ const list=Array.isArray(raw)?raw.slice(0,total).map(g=>({player:typeof g?.player==='string'?g.player:null,second:Number.isFinite(g?.second)?g.second:null})):[]; 
+ while(list.length<total)list.push({player:null,second:null});
+ return list;
+}
+function recordScore(side,delta){
+ const score={...currentScore()},old=Math.max(0,Number(score[side])||0);
+ let goals=side==='home'?goalList():null;
+ score[side]=Math.min(999,Math.max(0,old+delta));state.scores[state.match]=score;
+ if(side==='home'){
+  if(score.home>old)goals.push({player:null,second:state.elapsed});
+  else if(score.home<old)goals.pop();
+  state.goalEvents[state.match]=goals;
+ }
+ return score[side]!==old;
+}
+function assignGoal(match,index,player){
+ if(match!==state.match)return false;
+ const goals=goalList();if(index<0||index>=goals.length)return false;
+ goals[index].player=typeof player==='string'&&player.trim()?player.trim():null;
+ state.goalEvents[match]=goals;return true;
+}
+function seasonOf(date){
+ const d=new Date(date);if(!Number.isFinite(d.getTime()))return 'Onbekend';
+ const y=d.getFullYear()-(d.getMonth()<6?1:0);return y+'/'+(y+1);
+}
+function aggregateStats(records,season='all'){
+ const players=new Map();let totalGoals=0,unassigned=0,matches=0;
+ const rowFor=nm=>{const name=String(nm??'').trim();if(!name)return null;const k=name.toLocaleLowerCase('nl-NL');if(!players.has(k))players.set(k,{name,goals:0,matches:0,plannedSeconds:0,keeperSeconds:0});return players.get(k);};
+ for(const rec of records){
+  if(season!=='all'&&seasonOf(rec.date)!==season)continue;
+  if(!Array.isArray(rec.names))continue;
+  matches++;rec.names.forEach(rowFor);const played=new Set();const schedule=Array.isArray(rec.schedule)?rec.schedule:[],interval=Number(rec.interval)*60,elapsed=Math.max(0,Number(rec.elapsed)||0);
+  if(Number.isFinite(interval)&&interval>0)for(let i=0;i<schedule.length;i++){
+   const seconds=Math.max(0,Math.min(interval,elapsed-i*interval));if(!seconds)continue;
+   const slot=schedule[i],field=Array.isArray(slot.field)?slot.field:[],ids=[...new Set([slot.keeper,...field])];
+   for(const id of ids){const p=rowFor(rec.names[id]);if(!p)continue;p.plannedSeconds+=seconds;if(id===slot.keeper)p.keeperSeconds+=seconds;played.add(p);}
+  }
+  for(const p of played)p.matches++;
+  const score=Math.max(0,Number(rec.score?.home)||0),events=Array.isArray(rec.goals)?rec.goals.slice(0,score):[];totalGoals+=score;
+  let named=0;for(const event of events){const p=rowFor(event?.player);if(p){p.goals++;named++;}}
+  unassigned+=Math.max(0,score-named);
+ }
+ return {matches,totalGoals,unassigned,players:[...players.values()].sort((a,b)=>a.name.localeCompare(b.name,'nl-NL'))};
+}
+function matchReport(rec,includeNames=false){
+ const date=new Date(rec.date),parts=['⚽ De Coaches Wissel App','Wedstrijd '+rec.match+' · '+(Number.isFinite(date.getTime())?date.toLocaleDateString('nl-NL'):'Datum onbekend'),rec.format+' tegen '+rec.format,'Uitslag: '+rec.score.home+' – '+rec.score.away,'Gespeelde kloktijd: '+time(Math.max(0,Number(rec.elapsed)||0))];
+ if(includeNames){const goals=Array.isArray(rec.goals)?rec.goals.slice(0,Number(rec.score.home)||0):[];const names=goals.map(g=>g?.player).filter(Boolean);parts.push('Doelpuntenmakers: '+(names.length?names.join(', '):'Niet geregistreerd'));}
+ return parts.join('\n');
+}
 if(!Number.isInteger(Number(state.interval))||Number(state.interval)<5||Number(state.interval)>40||Number(state.interval)%5!==0)state.interval=5;else state.interval=Number(state.interval);
 const defenders=()=>Array.isArray(state.defenders)?state.defenders.filter(i=>Number.isInteger(i)&&i>=0&&i<count()):state.names.map((nm,i)=>/^(joe|johan|kyan|jan)$/i.test(nm.trim())?i:-1).filter(i=>i>=0);
 const currentScore=()=>state.scores[state.match]||{home:0,away:0};
@@ -211,7 +264,7 @@ function render(){
  const ids=[s.keeper,...s.field];$('playersOnField').innerHTML=positions().map((p,i)=>`<div class="player ${i===0?'keeper':''}" data-pos="${i}" data-player="${ids[i]}" style="left:${p.x}%;top:${p.y}%"><span>${p.r}</span><b></b></div>`).join('');
  [...$('playersOnField').children].forEach((el,i)=>el.querySelector('b').textContent=name(ids[i]));
  $('slots').innerHTML=rows.map((r,i)=>`<button class="slot ${i===currentSlot()?'selected':''}" data-slot="${i}">${i*state.interval}–${Math.min(totalMinutes(),(i+1)*state.interval)}</button>`).join('');
- $('tableBody').innerHTML=rows.map((r,i)=>`<tr class="${i===currentSlot()?'active':''}" data-slot="${i}"><td>${i*state.interval}–${Math.min(totalMinutes(),(i+1)*state.interval)}</td><td>${name(r.keeper)}</td><td>${r.bench.map(name).join(' · ')||'—'} <button type="button" class="edit-slot" data-edit="${i}" aria-label="Wijzig tijdvak ${i+1}">✎ Wijzig</button></td></tr>`).join('');
+ $('tableBody').innerHTML=rows.map((r,i)=>`<tr class="${i===currentSlot()?'active':''}" data-slot="${i}"><td>${i*state.interval}–${Math.min(totalMinutes(),(i+1)*state.interval)}</td><td>${archiveText(name(r.keeper))}</td><td>${r.bench.map(i=>archiveText(name(i))).join(' · ')||'—'} <button type="button" class="edit-slot" data-edit="${i}" aria-label="Wijzig tijdvak ${i+1}">✎ Wijzig</button></td></tr>`).join('');
  $('prevMatch').disabled=state.match===1;$('sound').checked=state.sound;$('format').value=String(state.format);$('interval').value=String(state.interval);
  $('duration').value=String(state.duration);renderBenchPicker();renderDefenderPicker();renderKeeperMode();
  $('playerCount').textContent=`${count()} spelers (minimaal ${state.format}, maximaal ${state.format+6})`;
@@ -223,12 +276,13 @@ function changeMatch(delta){
  if(state.running){notify('Pauzeer eerst de wedstrijd voordat je wisselt van wedstrijd.');return;}
  const next=state.match+delta;if(next<1)return;
  rememberOpening();
+ if(typeof closeGoalPicker==='function')closeGoalPicker();
  state.match=next;state.manualBench=[];state.startingKeeper=null;state.fieldOrder=[];state.manualMatch=null;
  state.exactLineup=null;state.history={};beginDraft=null;
  const known=state.rotationLedger.find(r=>r.team===rotationTeam()&&r.match===next&&r.config===rotationConfig());
  if(known&&Array.isArray(known.rows)&&known.rows.length===slots())state.history[scheduleKey()]=copyRows(known.rows);
  else schedule();
- resetClock();
+ resetClock();if(typeof renderGoalLog==='function')renderGoalLog();
 }
 function adjustFormat(f){state.format=f;state.names=state.names.slice(0,f+6);while(state.names.length<f)state.names.push(`Speler ${state.names.length+1}`);state.manualBench=[];state.startingKeeper=null;state.fieldOrder=[];state.defenders=null;state.history={};state.exactLineup=null;resetClock();}
 $('format').addEventListener('change',e=>adjustFormat(Number(e.target.value)));
@@ -288,10 +342,30 @@ function renderDefenderPicker(){
   label.append(cb,document.createTextNode(' '+nm));$('defenderChoices').appendChild(label);
  });
 }
-function changeScore(side,delta){
- const s={...currentScore()};s[side]=Math.max(0,(Number(s[side])||0)+delta);
- state.scores[state.match]=s;save();render();
+let goalTarget=null;
+function closeGoalPicker(){goalTarget=null;const panel=$('goalPicker');if(panel)panel.hidden=true;}
+function showGoalPicker(index){
+ goalTarget={match:state.match,index};const panel=$('goalPicker'),choices=$('goalPlayerChoices');choices.replaceChildren();
+ state.names.forEach((nm,i)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=state.names.filter(x=>x===nm).length>1?nm+' · '+(i+1):nm;b.addEventListener('click',()=>finishGoal(nm));choices.appendChild(b);});
+ panel.hidden=false;choices.querySelector('button')?.focus();
 }
+function finishGoal(player){
+ if(goalTarget&&assignGoal(goalTarget.match,goalTarget.index,player))save();
+ closeGoalPicker();renderGoalLog();$('homePlus').focus();
+}
+function renderGoalLog(){
+ const el=$('goalLog');if(!el)return;el.replaceChildren();const goals=goalList();
+ if(!goals.length){el.textContent='Nog geen doelpuntenmakers.';return;}
+ goals.forEach((g,i)=>{const b=document.createElement('button');b.type='button';b.className='secondary goal-log-button';b.textContent=(i+1)+'. '+(g.player||'Onbekend')+(g.second!==null?' · '+time(g.second):'')+' · Wijzig';b.addEventListener('click',()=>showGoalPicker(i));el.appendChild(b);});
+}
+function changeScore(side,delta){
+ const changed=recordScore(side,delta);save();render();if(!changed)return;
+ renderGoalLog();
+ if(side==='home'&&delta>0)showGoalPicker(goalList().length-1);
+ else if(side==='home'&&delta<0){closeGoalPicker();notify('Laatste thuisdoelpunt verwijderd.');}
+}
+$('skipGoal').addEventListener('click',()=>finishGoal(null));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&goalTarget)closeGoalPicker();});
 $('homePlus').addEventListener('click',()=>changeScore('home',1));
 $('homeMinus').addEventListener('click',()=>changeScore('home',-1));
 $('awayPlus').addEventListener('click',()=>changeScore('away',1));
@@ -443,7 +517,7 @@ function archiveMatch(){
  const snapshot={
   id:Date.now(),match:state.match,date:new Date().toISOString(),
   format:state.format,interval:state.interval,duration:String(state.duration),
-  elapsed:state.elapsed,score:{...currentScore()},names:[...state.names],
+  elapsed:state.elapsed,score:{...currentScore()},goals:goalList().map(g=>({...g})),names:[...state.names],
   schedule:schedule().map(r=>({keeper:r.keeper,field:[...r.field],bench:[...r.bench]})),
   defenders:[...defenders()],keeperMode:state.keeperMode,fixedKeeper:state.fixedKeeper,startingKeeper:state.startingKeeper,manualBench:[...state.manualBench],fieldOrder:[...state.fieldOrder],coords:positions().map(p=>({x:p.x,y:p.y}))
  };
@@ -475,9 +549,13 @@ function openArchiveDetail(index){
   <p>${archiveText(r.format)} tegen ${archiveText(r.format)} · ${archiveText(d.label)} · Wisselen om de ${archiveText(r.interval)} minuten</p>
   <p class="hint">Deze wedstrijd blijft in de historie bewaard. Je kunt een bewerkbare kopie openen, aanpassen, opnieuw opslaan en delen.</p>
   <button id="editArchivedLineup" type="button">✎ Als opstelling bewerken</button>
+  <div class="report-panel"><h3>Wedstrijdverslag delen</h3><p class="hint">Uitslag en wedstrijdinformatie. Spelersnamen worden alleen toegevoegd als je dat kiest.</p><label class="toggle"><input id="reportNames" type="checkbox"/> Doelpuntenmakers toevoegen</label><button id="shareArchivedReport" type="button">↗ Deel wedstrijdverslag</button><button id="copyArchivedReport" class="secondary" type="button">Kopieer verslag</button></div>
+  <p class="hint">Doelpuntenmakers: ${archiveText((Array.isArray(r.goals)?r.goals:[]).map(g=>g?.player).filter(Boolean).join(', ')||'Niet geregistreerd')}</p>
   <div class="table-wrap"><table><thead><tr><th>Min.</th><th>Keeper</th><th>Wisselbank</th></tr></thead><tbody>${r.schedule.map((s,i)=>`<tr><td>${i*r.interval}–${Math.min(d.total,(i+1)*r.interval)}</td><td>${n(s.keeper)}</td><td>${s.bench.map(n).join(' · ')||'—'}</td></tr>`).join('')}</tbody></table></div>`;
  $('archiveListBack').addEventListener('click',renderArchive);
  $('editArchivedLineup').addEventListener('click',()=>editArchivedLineup(r));
+ $('shareArchivedReport').addEventListener('click',async()=>{const text=matchReport(r,$('reportNames').checked);if(navigator.share){try{await navigator.share({text});}catch(e){if(e.name!=='AbortError')notify('Delen is niet gelukt; gebruik Kopieer verslag.');}}else window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');});
+ $('copyArchivedReport').addEventListener('click',async()=>{const text=matchReport(r,$('reportNames').checked);try{await navigator.clipboard.writeText(text);notify('Wedstrijdverslag gekopieerd');}catch{prompt('Kopieer het verslag',text);}});
 }
 function editArchivedLineup(r){
  if(state.running){alert('Pauzeer eerst de wedstrijd.');return;}
@@ -490,8 +568,19 @@ function editArchivedLineup(r){
  if(!confirm('Een bewerkbare kopie van deze wedstrijd openen? De oorspronkelijke wedstrijdhistorie blijft ongewijzigd.'))return;
  openSavedLineup(item,true);
 }
+function renderStats(){
+ const el=$('statsRows'),sel=$('statsSeason');if(!el||!sel)return;
+ const records=getArchive(),seasons=[...new Set(records.map(r=>seasonOf(r.date)))].sort().reverse(),value=sel.value||'all';
+ sel.replaceChildren();for(const key of ['all',...seasons]){const opt=document.createElement('option');opt.value=key;opt.textContent=key==='all'?'Alle seizoenen':key;sel.appendChild(opt);}sel.value=seasons.includes(value)?value:'all';
+ const stats=aggregateStats(records,sel.value);
+ $('statsSummary').textContent=stats.matches+' opgeslagen wedstrijden · '+stats.totalGoals+' thuisdoelpunten · '+stats.unassigned+' onbekend';
+ el.replaceChildren();
+ for(const p of stats.players){const tr=document.createElement('tr');for(const v of [p.name,p.matches,p.goals,Math.round(p.plannedSeconds/60),Math.round(p.keeperSeconds/60)]){const td=document.createElement('td');td.textContent=v;tr.appendChild(td);}el.appendChild(tr);}
+ if(!stats.players.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='Nog geen spelersstatistieken.';tr.appendChild(td);el.appendChild(tr);}
+}
+$('statsSeason').addEventListener('change',renderStats);
 function selectTab(tab){
- showScreen('home');
+ showScreen('home');if(tab==='stats'){renderStats();renderGoalLog();}
  document.querySelectorAll('#mainView > [data-page]').forEach(el=>el.hidden=el.dataset.page!==tab);
  document.querySelectorAll('#bottomNav button').forEach(el=>el.setAttribute('aria-current',el.dataset.tab===tab?'page':'false'));
  window.scrollTo(0,0);
@@ -772,4 +861,4 @@ $('sharedLineupFile').addEventListener('change',async e=>{
  }catch(err){alert('Dit bestand is geen geldige gedeelde opstelling van De Coaches Wissel App.');}
 });
 
-if(!document.getElementById('mainView').hidden)selectTab('home');
+if(!document.getElementById('mainView').hidden)selectTab('home');renderGoalLog();

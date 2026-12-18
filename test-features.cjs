@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'app-v41.js'),'utf8');
+const cut=(a,b)=>{const start=src.indexOf(a),end=src.indexOf(b,start);assert(start>=0&&end>start);return src.slice(start,end);};
+const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+const body=cut('const DEFAULT=','// Unlock iOS')+cut('const ARCHIVE_KEY=','function archiveText(');
+const app=new Function('localStorage','document','confirm','notify','positions','render',body+'\nreturn {state,recordScore,assignGoal,goalList,archiveMatch,getArchive,aggregateStats,matchReport,schedule,save};')(storage,{getElementById:()=>({})},()=>true,()=>{},()=>[],()=>{});
+app.state.elapsed=60;assert(app.recordScore('home',1));assert.equal(app.goalList().length,1);assert(app.assignGoal(1,0,'Sem'));app.recordScore('away',1);assert.equal(app.goalList().length,1);
+app.state.elapsed=120;app.recordScore('home',1);app.assignGoal(1,1,'Levi');app.recordScore('home',-1);assert.equal(app.goalList().length,1);assert.equal(app.goalList()[0].player,'Sem');
+app.state.elapsed=2400;app.archiveMatch();const rec=app.getArchive()[0];assert.equal(rec.goals[0].player,'Sem');
+const stats=app.aggregateStats([rec]);assert.equal(stats.players.find(p=>p.name==='Sem').goals,1);assert.equal(stats.totalGoals,1);assert(!app.matchReport(rec,false).includes('Sem'));assert(app.matchReport(rec,true).includes('Sem'));assert.equal(stats.players.reduce((n,p)=>n+p.plannedSeconds,0),6*2400);assert.equal(stats.players.reduce((n,p)=>n+p.keeperSeconds,0),2400);
+const b=fs.readFileSync(path.join(__dirname,'backup-test.js'),'utf8'),model=new Function('document',b+'\nreturn globalThis.CoachesBackupTest;')(undefined),keys=model.keys;
+const payload={type:'coaches-wissel-test-backup',version:1,data:{state:JSON.parse(storage.getItem(keys.state)),archive:app.getArchive(),theme:'custom',customTheme:{primary:'#ee6b16',secondary:'#ffffff',two:true}}};
+const d=model.validate(payload);storage.setItem('test-v42-license-secret','unchanged');model.write(storage,d);assert.equal(storage.getItem('test-v42-license-secret'),'unchanged');assert.equal(JSON.parse(storage.getItem(keys.archive))[0].goals[0].player,'Sem');assert.throws(()=>model.validate({...payload,data:{...payload.data,license:{paid:true}}}));
+console.log('PASS goals, correction, away, archive, statistics, sharing privacy, backup and license isolation');

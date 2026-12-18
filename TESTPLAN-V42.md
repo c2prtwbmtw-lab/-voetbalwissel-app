@@ -47,3 +47,21 @@ De bestaande Supabase-omgeving is actief en bevat al registratie- en mailtabelle
 - Vaste keeper voor 8v8/11v11 blijft vast. Handmatige beginbank geldt uitsluitend voor de huidige wedstrijd, niet voor volgende wedstrijden. De picker toont de daadwerkelijk geplande beginbank en beginkeeper; wijzigingen worden pas vastgelegd bij de toepassen-knop.
 - Ook de onbedoeld positieve score voor direct opeenvolgende wisselbeurten is gecorrigeerd. Bestaande opgeslagen wedstrijden blijven ongewijzigd.
 - Test: `node test-rotation.cjs`. Uitgevoerd: 12.096 gesimuleerde wedstrijden, 57.708 tijdvakken, 6/8/11 tegen 6/8/11, 0-6 wissels, alle bestaande leeftijden en intervallen. In de geteste evenwichtig ingedeelde teams geen opeenvolgende identieke beginkeeper (automatische modus) of herhaalde beginwissel. Bij afwijkende teamverdeling kan herhaling onvermijdelijk zijn. Handmatige startbank, archive/next/reload/previous, vaste keeper en gesimuleerde picker succesvol getest. Geen echte iPhone- of browsercontrole uitgevoerd.
+
+## V42 TEST 3
+
+- Thuis +: doelpunt wordt direct bijgeboekt en een naamkiezer verschijnt; overslaan mogelijk, klok blijft lopen. Tegendoelpunt opent geen kiezer. Thuis - verwijdert laatste doelpunt; in Statistiek kan een naam worden gewijzigd. Naam en kloktijd worden bij opslaan bewaard. Oude wedstrijden blijven ongewijzigd.
+- Statistiek: per seizoen (juli–juni) alleen opgeslagen wedstrijden. Doelpunten, wedstrijden waarin speler volgens schema speelde, schema-minuten en keeperminuten tot opgeslagen kloktijd. Minuten zijn schattingen o.b.v. het schema, geen daadwerkelijke individuele tijdmeting. Gelijke spelersnamen worden samengevoegd; unieke namen aanbevolen.
+- Wedstrijdverslag delen via systeemdeelmenu/WhatsApp of kopiëren; standaard geen spelersnamen; optioneel doelpuntenmakers. Bestaande opstellingsdeelknop blijft beschikbaar voor mede-coaches.
+- Eigen clubthema: één of twee kleuren, één bewaard extra vakje (naast bestaande thema's).
+- Lokale JSON-back-up met herstelbevestiging, bestandsgrootte en structuurcontrole. Alleen testteam/veld/opstellingen/historie/thema. Licenties en betaalverzoeken uitdrukkelijk uitgesloten. Geen cloudback-up. Niet herstellen tijdens lopende wedstrijd. Bewaar privé (spelersnamen).
+- Tests: `node test-features.cjs` en bestaande `node test-rotation.cjs`. Model-, regressie- en gesimuleerde kleurtests geslaagd. Test echte Safari/WhatsApp, scorecorrectie, back-up downloaden/herstellen, mobiele layout, opslag en offline caching vóór release.
+
+## Uitbreidingsvolgorde (nog niet gerealiseerd)
+
+1. Afgeschermde testlink en echte browsertest, als eigenaar-only PWA/preview. Geen openbare GitHub Pages-bronwijziging.
+2. Aparte backend/testaccounts met serverlicenties en beveiligde admin, echte mail pas na goedkeuring, handmatig betaalverzoek. Huidige gebruikers uitnodigen en bevestigen vóór proefperiode-release. Geen echte betaling of automatische incasso.
+3. Bij meerdere teams: afzonderlijke team-ID en teamgebonden wedstrijdnummers, geschiedenis, opstellingen, spelers-ID's en statistieken; migratie bestaande data één keer, daarna teamwissel alleen bij gepauzeerde wedstrijd. Eerst ontwerp/test, geen dataoverschrijving.
+4. Aanwezigheid per wedstrijd: afwezige spelers uitsluiten zonder namen/historie te wissen; vervolgens planner laten herberekenen vóór start. Expliciete bevestiging bij wijziging tijdens wedstrijd.
+5. Privacyverklaring/voorwaarden, eventueel cloudback-up opt-in met account en veilige toegang, clublogo en onboarding, samenwerking met mede-coaches. Geen jeugdgegevens naar de cloud zonder bewuste keuze. Werkelijke individuele speeltijd vereist gebeurtenislog bij echte wissels; maak geen onjuiste claims vanuit geplande tijdvakken.
+6. Tikkie/zakelijke voorwaarden en KVK verifiëren vóór echte betaalverzoeken; automatische iDEAL later pas op verzoek. Publicatie uitsluitend na Alex' goedkeuring.
