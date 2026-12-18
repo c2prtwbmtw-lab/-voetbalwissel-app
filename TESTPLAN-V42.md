@@ -40,3 +40,10 @@ De bestaande Supabase-omgeving is actief en bevat al registratie- en mailtabelle
 - Dubbele mails/activeringen uitgesloten; betaling alleen handmatig geverifieerd.
 - Bestaande gebruikers behouden toegang én data, herstel bij nieuwe telefoon mogelijk.
 - Publieke websiteknoppen pas activeren als Alex de officiële versie expliciet goedkeurt.
+
+## Update: nieuwe wedstrijd / startrotatie
+
+- Opgeslagen en verlaten wedstrijden leggen de werkelijk gebruikte beginopstelling vast. Automatische volgende wedstrijd kiest een andere beginkeeper, vermijdt herhaling op de startbank waar de rolverdeling dat toelaat en gebruikt eerdere starts bij de keuze.
+- Vaste keeper voor 8v8/11v11 blijft vast. Handmatige beginbank geldt uitsluitend voor de huidige wedstrijd, niet voor volgende wedstrijden. De picker toont de daadwerkelijk geplande beginbank en beginkeeper; wijzigingen worden pas vastgelegd bij de toepassen-knop.
+- Ook de onbedoeld positieve score voor direct opeenvolgende wisselbeurten is gecorrigeerd. Bestaande opgeslagen wedstrijden blijven ongewijzigd.
+- Test: `node test-rotation.cjs`. Uitgevoerd: 12.096 gesimuleerde wedstrijden, 57.708 tijdvakken, 6/8/11 tegen 6/8/11, 0-6 wissels, alle bestaande leeftijden en intervallen. In de geteste evenwichtig ingedeelde teams geen opeenvolgende identieke beginkeeper (automatische modus) of herhaalde beginwissel. Bij afwijkende teamverdeling kan herhaling onvermijdelijk zijn. Handmatige startbank, archive/next/reload/previous, vaste keeper en gesimuleerde picker succesvol getest. Geen echte iPhone- of browsercontrole uitgevoerd.

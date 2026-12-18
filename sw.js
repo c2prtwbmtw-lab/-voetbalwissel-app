@@ -1,5 +1,5 @@
-const CACHE='coaches-v42-test-offline-licenties-1';
-const ASSETS=['./','./index.html','./app-v41.js?v=41','./style.css?v=41','./themes.js?v=41','./update.js?v=41','./style.css','./update.js','./themes.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./icon-180.png?v=2','./icon-192.png?v=2','./logo.png','./license-model.js?v=1','./license-test.js?v=1','./license-test.css?v=1'];
+const CACHE='coaches-v42-test-offline-licenties-rotatie-2';
+const ASSETS=['./','./index.html','./app-v41.js?v=42-rot2','./style.css?v=41','./themes.js?v=41','./update.js?v=41','./style.css','./update.js','./themes.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./icon-180.png?v=2','./icon-192.png?v=2','./logo.png','./license-model.js?v=1','./license-test.js?v=1','./license-test.css?v=1'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('coaches-v42-test-offline-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));});
 self.addEventListener('message',event=>{if(event.data&&event.data.type==='SKIP_WAITING')self.skipWaiting();});

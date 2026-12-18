@@ -5,9 +5,12 @@ const durationInfo=()=>DURATIONS[String(state.duration)]||DURATIONS['40'];
 const totalMinutes=()=>durationInfo().total;
 const nextBreak=(elapsed)=>{const d=durationInfo(),segment=d.minutes*60;return Math.floor(elapsed/segment+1)*segment;};
 const $=id=>document.getElementById(id);
-let state={match:1,elapsed:0,running:false,format:6,interval:5,duration:40,names:[...DEFAULT],sound:true,manualBench:[],startingKeeper:null,fieldOrder:[],history:{},halftime:false,scores:{},defenders:null,keeperMode:'rotate',fixedKeeper:null};
+let state={match:1,elapsed:0,running:false,format:6,interval:5,duration:40,names:[...DEFAULT],sound:true,manualBench:[],startingKeeper:null,fieldOrder:[],history:{},halftime:false,scores:{},defenders:null,keeperMode:'rotate',fixedKeeper:null,manualMatch:null,rotationLedger:[]};
 try{const old=JSON.parse(localStorage.getItem(KEY)||'null');if(old)state={...state,...old};else{const prev=JSON.parse(localStorage.getItem('test-v42-voetbalwissel-v4')||localStorage.getItem('test-v42-voetbalwissel-v3')||localStorage.getItem('test-v42-voetbalwissel-v1')||'null');if(prev){state={...state,...prev,running:false,halftime:false};}}}catch(e){}
 const save=()=>localStorage.setItem(KEY,JSON.stringify(state));
+if(!Array.isArray(state.rotationLedger))state.rotationLedger=[];
+if(state.manualMatch==null&&state.match===1)state.manualMatch=1;
+let beginDraft=null;
 if(!state.scores||typeof state.scores!=='object')state.scores={};
 if(!Number.isInteger(Number(state.interval))||Number(state.interval)<5||Number(state.interval)>40||Number(state.interval)%5!==0)state.interval=5;else state.interval=Number(state.interval);
 const defenders=()=>Array.isArray(state.defenders)?state.defenders.filter(i=>Number.isInteger(i)&&i>=0&&i<count()):state.names.map((nm,i)=>/^(joe|johan|kyan|jan)$/i.test(nm.trim())?i:-1).filter(i=>i>=0);
@@ -22,27 +25,68 @@ const name=i=>state.names[i]||`Speler ${i+1}`;
 const time=t=>`${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;
 // Versioned schedules prevent old, uneven cached rotations from being reused.
 const scheduleKey=()=>['balanced-v5-roles',state.match,state.format,state.interval,state.duration,state.names.join('|'),state.manualBench.join(','),state.startingKeeper,state.fieldOrder.join(','),defenders().join(','),state.keeperMode,state.fixedKeeper].join(':');
+// Rotate from observed previous openings, rather than match-number arithmetic.
+const rotationTeam=()=>JSON.stringify([state.format,state.names]);
+const rotationConfig=()=>JSON.stringify([String(state.duration),Number(state.interval),defenders(),state.keeperMode,state.fixedKeeper]);
+const copyRows=rows=>rows.map(r=>({keeper:r.keeper,bench:[...r.bench],field:[...r.field]}));
+function priorStarts(){
+ const byMatch=new Map();
+ const valid=r=>r&&Number.isInteger(r.keeper)&&r.keeper>=0&&r.keeper<count()&&Array.isArray(r.bench)&&r.bench.length===count()-state.format&&new Set(r.bench).size===r.bench.length&&r.bench.every(j=>Number.isInteger(j)&&j>=0&&j<count()&&j!==r.keeper);
+ for(const entry of state.rotationLedger){if(entry.team===rotationTeam()&&entry.match<state.match&&valid(entry.rows?.[0]))byMatch.set(entry.match,entry.rows[0]);}
+ try{
+  const records=JSON.parse(localStorage.getItem('test-v42-voetbalwissel-match-archive-v1')||'[]');
+  for(const entry of records){if(JSON.stringify([entry.format,entry.names])===rotationTeam()&&entry.match<state.match&&valid(entry.schedule?.[0]))byMatch.set(entry.match,entry.schedule[0]);}
+ }catch{}
+ return [...byMatch.entries()].sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+}
+function rememberOpening(rows=schedule()){
+ const team=rotationTeam(),match=state.match,entry={team,match,config:rotationConfig(),rows:copyRows(rows)};
+ state.rotationLedger=[...state.rotationLedger.filter(r=>r.team!==team||r.match!==match),entry].slice(-60);
+}
+function chooseOpening(rotation,def,bs,fixed,chosen){
+ const previous=priorStarts(),last=previous.at(-1),n=count();
+ const benchCount=Array(n).fill(0),keeperCount=Array(n).fill(0);
+ for(const r of previous){keeperCount[r.keeper]++;for(const j of r.bench)benchCount[j]++;}
+ const rank=j=>rotation.indexOf(j),oldBench=new Set(last?.bench||[]);
+ const benchChoice=keeper=>{
+  const candidates=rotation.filter(j=>j!==keeper);
+  const defs=candidates.filter(j=>def.has(j)),atts=candidates.filter(j=>!def.has(j));
+  const target=bs===2?(def.has(keeper)?0:1):Math.round(bs*defs.length/candidates.length);
+  const desired=Math.min(Math.min(bs,defs.length),Math.max(Math.max(0,bs-atts.length),target));
+  const order=(a,b)=>Number(oldBench.has(a))-Number(oldBench.has(b))||benchCount[a]-benchCount[b]||rank(a)-rank(b);
+  return [...defs.sort(order).slice(0,desired),...atts.sort(order).slice(0,bs-desired)];
+ };
+ if(state.manualMatch===state.match&&validBench()&&firstKeeper()!==null){
+  const keeper=fixed?chosen:firstKeeper();
+  if(!state.manualBench.includes(keeper))return {keeper,bench:[...state.manualBench]};
+ }
+ const fallback=((firstKeeper()??0)+Math.max(0,state.match-1))%n;
+ const keepers=fixed?[chosen]:last?rotation.filter(j=>j!==last.keeper):[fallback];
+ const choices=keepers.map(keeper=>{
+  const bench=benchChoice(keeper);
+  return {keeper,bench,priority:[bench.filter(j=>oldBench.has(j)).length,keeperCount[keeper],bench.reduce((sum,j)=>sum+benchCount[j],0),rank(keeper)]};
+ });
+ choices.sort((a,b)=>{for(let i=0;i<a.priority.length;i++){if(a.priority[i]!==b.priority[i])return a.priority[i]-b.priority[i];}return 0;});
+ return choices[0];
+}
 function build(){
  const n=count(),bs=n-state.format,arr=[],played=Array(n).fill(0),lastBench=Array(n).fill(-99),def=new Set(defenders());
- // Start with the first-match lineup, but move the opening substitutes on by
- // two players for each new match. Do not reapply the same manual bench.
+ // A rotating tie-break order supplements the actual opening history.
  const order=Array.from({length:n},(_,i)=>i);
  if(validBench()){
   const initial=[...state.manualBench];
   const rest=order.filter(i=>!initial.includes(i));
   order.splice(0,n,...initial,...rest);
  }else if(n===8&&state.format===6){order.splice(0,n,6,7,0,1,2,3,4,5);}
- const start=(2*(state.match-1))%n;
+ const start=(state.match-1)%n;
  const rotation=Array.from({length:n},(_,i)=>order[(start+i)%n]);
- // Keeper shifts by the number of 10-minute turns played in each match.
- const keeperBase=firstKeeper()??0;
- const keeperOrder=Array.from({length:n},(_,i)=>(keeperBase+i)%n);
- const keeperOffset=(state.match-1)*Math.ceil(totalMinutes()/10);
  const fixedMode=state.format!==6&&state.keeperMode==='fixed';
  const chosenKeeper=Number.isInteger(state.fixedKeeper)&&state.fixedKeeper>=0&&state.fixedKeeper<n?state.fixedKeeper:(firstKeeper()??0);
+ const opening=chooseOpening(rotation,def,bs,fixedMode,chosenKeeper);
+ const keeperOrder=Array.from({length:n},(_,i)=>(opening.keeper+i)%n);
  for(let i=0;i<slots();i++){
   const minute=i*state.interval,weight=Math.min(state.interval,totalMinutes()-minute);
-  const keeper=fixedMode?chosenKeeper:keeperOrder[(keeperOffset+Math.floor(minute/10))%n];
+  const keeper=fixedMode?chosenKeeper:keeperOrder[Math.floor(minute/10)%n];
   let bench=[];
   if(bs>0){
    const candidates=rotation.filter(j=>j!==keeper);
@@ -55,23 +99,18 @@ function build(){
    const minDef=Math.max(0,bs-availableAtt.length),maxDef=Math.min(bs,availableDef.length);
    const desiredDef=Math.min(maxDef,Math.max(minDef,targetDef));
    const ranked=(group)=>group.slice().sort((a,b)=>{
-    const score=j=>played[j]*100+(lastBench[j]===i-1?10000:0)+(i===0?rotation.indexOf(j)*2:0);
+    const score=j=>played[j]*100+(lastBench[j]===i-1?-10000:0)+(i===0?rotation.indexOf(j)*2:0);
     return score(b)-score(a)||rotation.indexOf(a)-rotation.indexOf(b);
    });
    if(i===0){
-    // Zorg dat de startbank per wedstrijd doorschuift, binnen de positieverdeling.
-    const rotate=(group)=>group.slice().sort((a,b)=>rotation.indexOf(a)-rotation.indexOf(b));
-    bench=[...rotate(availableDef).slice(0,desiredDef),...rotate(availableAtt).slice(0,bs-desiredDef)];
+    bench=[...opening.bench];
    }else{
     bench=[...ranked(availableDef).slice(0,desiredDef),...ranked(availableAtt).slice(0,bs-desiredDef)];
    }
-   // Handmatig gekozen beginbank alleen gebruiken wanneer de rolverdeling klopt.
-   if(i===0&&state.match===1&&validBench()&&!state.manualBench.includes(keeper)){
-    bench=[...state.manualBench];
-   }
+   
   }
   const field=Array.from({length:n},(_,j)=>j).filter(j=>j!==keeper&&!bench.includes(j));
-  if(i===0&&state.match===1&&state.fieldOrder?.length)field.sort((a,b)=>{const ai=state.fieldOrder.indexOf(a),bi=state.fieldOrder.indexOf(b);return (ai<0?999:ai)-(bi<0?999:bi);});
+  if(i===0&&state.manualMatch===state.match&&state.fieldOrder?.length)field.sort((a,b)=>{const ai=state.fieldOrder.indexOf(a),bi=state.fieldOrder.indexOf(b);return (ai<0?999:ai)-(bi<0?999:bi);});
   // Preserve the formation from the preceding interval: players remaining
   // on the pitch stay in their positions; incoming players fill empty spots.
   if(i>0){
@@ -180,6 +219,17 @@ function render(){
 }
 function isBreakPoint(t){const d=durationInfo(),segment=d.minutes*60;return t>0&&t<totalMinutes()*60&&t%segment===0;}
 function resetClock(){state.elapsed=0;state.running=false;state.halftime=false;state.runAnchor=null;save();render();}
+function changeMatch(delta){
+ if(state.running){notify('Pauzeer eerst de wedstrijd voordat je wisselt van wedstrijd.');return;}
+ const next=state.match+delta;if(next<1)return;
+ rememberOpening();
+ state.match=next;state.manualBench=[];state.startingKeeper=null;state.fieldOrder=[];state.manualMatch=null;
+ state.exactLineup=null;state.history={};beginDraft=null;
+ const known=state.rotationLedger.find(r=>r.team===rotationTeam()&&r.match===next&&r.config===rotationConfig());
+ if(known&&Array.isArray(known.rows)&&known.rows.length===slots())state.history[scheduleKey()]=copyRows(known.rows);
+ else schedule();
+ resetClock();
+}
 function adjustFormat(f){state.format=f;state.names=state.names.slice(0,f+6);while(state.names.length<f)state.names.push(`Speler ${state.names.length+1}`);state.manualBench=[];state.startingKeeper=null;state.fieldOrder=[];state.defenders=null;state.history={};state.exactLineup=null;resetClock();}
 $('format').addEventListener('change',e=>adjustFormat(Number(e.target.value)));
 $('keeperMode').addEventListener('change',e=>{state.keeperMode=e.target.value;state.fixedKeeper=Number($('fixedKeeper').value);state.history={};state.exactLineup=null;save();render();});
@@ -224,7 +274,7 @@ $('saveSlotEditor').addEventListener('click',()=>{
 $('play').addEventListener('click',()=>{unlockAlarm();if(state.halftime){state.halftime=false;state.running=true;}else{if(state.elapsed>=totalMinutes()*60)state.elapsed=0;state.running=!state.running;}state.runAnchor=state.running?Date.now()-state.elapsed*1000:null;save();render();});
 $('secondHalf').addEventListener('click',()=>{unlockAlarm();state.halftime=false;state.running=true;state.runAnchor=Date.now()-state.elapsed*1000;save();render();});
 $('reset').addEventListener('click',()=>{if(confirm('Wedstrijdklok opnieuw beginnen?'))resetClock();});
-$('nextMatch').addEventListener('click',()=>{state.match++;resetClock();});$('prevMatch').addEventListener('click',()=>{if(state.match>1){state.match--;resetClock();}});
+$('nextMatch').addEventListener('click',()=>changeMatch(1));$('prevMatch').addEventListener('click',()=>changeMatch(-1));
 function renderDefenderPicker(){
  const selected=new Set(defenders());
  $('defenderChoices').innerHTML='';
@@ -258,34 +308,41 @@ $('testAlarm').addEventListener('click',async()=>{
 $('copy').addEventListener('click',async()=>{const txt=`Wedstrijd ${state.match} · ${state.format} tegen ${state.format} · ${durationInfo().periods} × ${durationInfo().minutes} minuten\n`+schedule().map((s,i)=>`${i*state.interval}-${Math.min(totalMinutes(),(i+1)*state.interval)} | Keeper: ${name(s.keeper)} | Veld: ${s.field.map(name).join(', ')} | Bank: ${s.bench.map(name).join(', ')}`).join('\n');try{await navigator.clipboard.writeText(txt);notify('Schema gekopieerd');}catch(e){prompt('Kopieer schema',txt);}});
 
 function renderBenchPicker(){
- const bs=count()-state.format;
- if(!validBench()){state.manualBench=[];}
+ const bs=count()-state.format,key=JSON.stringify([state.match,rotationTeam(),rotationConfig()]);
+ const first=schedule()[0];
+ if(!beginDraft||beginDraft.key!==key||!beginDraft.dirty)beginDraft={key,bench:[...first.bench],keeper:first.keeper,dirty:false};
+ const fixed=state.format!==6&&state.keeperMode==='fixed';
+ const keeper=$('startingKeeper');
+ function renderKeeperOptions(){
+  keeper.innerHTML='';
+  state.names.forEach((nm,i)=>{if(!beginDraft.bench.includes(i)){const opt=document.createElement('option');opt.value=i;opt.textContent=nm;keeper.appendChild(opt);}});
+  if(beginDraft.bench.includes(beginDraft.keeper))beginDraft.keeper=Number(keeper.options[0]?.value??0);
+  keeper.value=String(beginDraft.keeper);keeper.disabled=fixed;
+ }
  $('benchChoices').innerHTML='';
  state.names.forEach((nm,i)=>{
   const label=document.createElement('label');label.className='bench-option';
-  const cb=document.createElement('input');cb.type='checkbox';cb.value=i;cb.checked=state.manualBench.includes(i);
+  const cb=document.createElement('input');cb.type='checkbox';cb.value=i;cb.checked=beginDraft.bench.includes(i);cb.disabled=fixed&&i===first.keeper;
   cb.addEventListener('change',()=>{
-   if(cb.checked){if(state.manualBench.length>=bs){cb.checked=false;return alert(`Je kunt maximaal ${bs} wisselspelers kiezen.`);}state.manualBench.push(i);}
-   else state.manualBench=state.manualBench.filter(x=>x!==i);
-   const keeper=$('startingKeeper'),old=keeper.value;keeper.innerHTML='';state.names.forEach((v,j)=>{if(!state.manualBench.includes(j)){const o=document.createElement('option');o.value=j;o.textContent=v;keeper.appendChild(o);}});if([...keeper.options].some(o=>o.value===old))keeper.value=old;updatePickerStatus();
+   if(cb.checked){if(beginDraft.bench.length>=bs){cb.checked=false;return alert(`Je kunt maximaal ${bs} wisselspelers kiezen.`);}beginDraft.bench.push(i);}
+   else beginDraft.bench=beginDraft.bench.filter(x=>x!==i);
+   beginDraft.dirty=true;renderKeeperOptions();updatePickerStatus();
   });label.append(cb,document.createTextNode(' '+nm));$('benchChoices').appendChild(label);
  });
- const keeper=$('startingKeeper');keeper.innerHTML='';
- state.names.forEach((nm,i)=>{if(!state.manualBench.includes(i)){const opt=document.createElement('option');opt.value=i;opt.textContent=nm;keeper.appendChild(opt);}});
- keeper.value=String(firstKeeper()??schedule()[0].keeper);
- updatePickerStatus();
+ renderKeeperOptions();updatePickerStatus();
 }
 function updatePickerStatus(){
- const bs=count()-state.format,sel=state.manualBench.length;
- $('lineupStatus').textContent=bs===0?'Geen wisselspelers nodig.':`${sel} van ${bs} beginwisselspelers geselecteerd`;
+ const bs=count()-state.format,sel=beginDraft?.bench.length??0;
+ $('lineupStatus').textContent=bs===0?'Geen wisselspelers nodig.':`${sel} van ${bs} beginwisselspelers geselecteerd${beginDraft?.dirty?' · Nog niet vastgelegd':''}`;
 }
+$('startingKeeper').addEventListener('change',()=>{if(beginDraft){beginDraft.keeper=Number($('startingKeeper').value);beginDraft.dirty=true;updatePickerStatus();}});
 $('applyLineup').addEventListener('click',()=>{
  const bs=count()-state.format;
- if(state.manualBench.length!==bs)return alert(`Selecteer precies ${bs} wisselspelers.`);
- state.startingKeeper=Number($('startingKeeper').value);
- if(state.manualBench.includes(state.startingKeeper))return alert('De keeper mag niet op de wisselbank staan.');
- // Zelf gekozen beginwissels zijn altijd toegestaan, ongeacht de spelersrollen.
- state.fieldOrder=[];state.history={};state.exactLineup=null;resetClock();
+ if(!beginDraft||beginDraft.bench.length!==bs)return alert(`Selecteer precies ${bs} wisselspelers.`);
+ const keeper=beginDraft.keeper;
+ if(beginDraft.bench.includes(keeper))return alert('De keeper mag niet op de wisselbank staan.');
+ state.manualBench=[...beginDraft.bench];state.startingKeeper=keeper;state.manualMatch=state.match;
+ state.fieldOrder=[];state.history={};state.exactLineup=null;beginDraft=null;resetClock();
 });
 // Hold a player name for 3 seconds, then tap another name to exchange players.
 // Drag a player to move that formation position without changing the player name.
@@ -308,7 +365,7 @@ function exchange(a,b){
   for(let pos=0;pos<ordered.length;pos++)if(ordered[pos]===null)ordered[pos]=incoming.shift();
   r.field=ordered;
  }
- if(slot===0){state.fieldOrder=[...current.field];state.startingKeeper=current.keeper;}
+ if(slot===0){state.fieldOrder=[...current.field];state.startingKeeper=current.keeper;state.manualBench=[...current.bench];state.manualMatch=state.match;beginDraft=null;}
  state.history={[scheduleKey()]:rows};selectedPosition=null;save();render();
 }
 function cancelHold(){if(holdTimer!==null){clearTimeout(holdTimer);holdTimer=null;}}
@@ -393,6 +450,7 @@ function archiveMatch(){
  records.unshift(snapshot);
  try{localStorage.setItem(ARCHIVE_KEY,JSON.stringify(records));}
  catch(e){notify('Opslaan mislukt: onvoldoende opslagruimte');return;}
+ rememberOpening();save();
  $('archiveStatus').textContent='Wedstrijd '+state.match+' opgeslagen in historie.';
  notify('Wedstrijd opgeslagen in historie');
 }
@@ -546,6 +604,7 @@ function openSavedLineup(item,confirmed=false){
   // contradict it (e.g. the goalkeeper also listed on the bench).
   const rows=item.rows.map(r=>({keeper:r.keeper,field:[...r.field],bench:[...r.bench]}));
   state.startingKeeper=rows[0].keeper;
+  state.manualMatch=state.match;beginDraft=null;
   state.manualBench=[...rows[0].bench];
   state.fieldOrder=[...rows[0].field];
   // Start at the beginning of the loaded lineup; do not overwrite scores or match archive.
