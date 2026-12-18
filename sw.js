@@ -1,5 +1,5 @@
-const CACHE='voetbalwissel-offline-v42-thuisuit1';
-const ASSETS=['./','./index.html','./app-v42.js?v=42','./style-v42.css?v=42','./themes.js?v=41','./update.js?v=41','./style.css','./update.js','./themes.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./icon-180.png?v=2','./icon-192.png?v=2','./logo.png'];
+const CACHE='voetbalwissel-offline-v43-compleet1';
+const ASSETS=['./','./index.html','./app-v43.js?v=43','./style-v43.css?v=43','./themes-v43.js?v=43','./update.js?v=41','./style.css','./update.js','./themes.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./icon-180.png?v=2','./icon-192.png?v=2','./logo.png','./backup-v43.js?v=43','./open.html'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('voetbalwissel-offline-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));});
 self.addEventListener('message',event=>{if(event.data&&event.data.type==='SKIP_WAITING')self.skipWaiting();});
